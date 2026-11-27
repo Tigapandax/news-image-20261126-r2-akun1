@@ -1,12 +1,9 @@
-"""Deliver the finished news poster as this entry's output.
+"""Ship the painted news poster as this entry's output file.
 
-Only the standard library is used here. The poster is painted ahead
-of time by ``draw.py`` (Pillow, build time); this module just moves
-the finished PNG into the directory the harness hands it.
-
-Check the flow locally with::
-
-    MAKEFUN_OUTPUT_DIR=/tmp/out26r2 python3 main.py
+``draw.py`` (Pillow, build time only) paints ``entry.png`` once.
+This module is the whole entrypoint: it checks the PNG header,
+then copies the file into the harness output directory. It uses
+only the Python standard library and touches no network.
 """
 
 from __future__ import annotations
@@ -15,35 +12,33 @@ import os
 import shutil
 from pathlib import Path
 
-ENTRY = "entry.png"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+POSTER = "entry.png"
 
 
-def _poster_path() -> Path:
-    """The finished poster, sitting beside this module."""
-    return Path(__file__).resolve().parent / ENTRY
+def _output_root() -> Path:
+    override = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    return Path(override) if override else Path("/output")
 
 
-def _target_dir() -> Path:
-    """The harness output directory, or /output when it is unset."""
-    return Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+def _confirm_png(path: Path) -> None:
+    with path.open("rb") as handle:
+        head = handle.read(len(PNG_MAGIC))
+    if head != PNG_MAGIC:
+        raise SystemExit(f"not a PNG poster: {path}")
 
 
-def _ship() -> Path:
-    """Place the poster in the output directory; return where it landed."""
-    source = _poster_path()
-    if not source.is_file():
-        raise SystemExit(f"poster not found beside this module: {source}")
-    target = _target_dir()
-    target.mkdir(parents=True, exist_ok=True)
-    dest = target / ENTRY
-    shutil.copyfile(source, dest)
-    return dest
-
-
-def run() -> None:
-    placed = _ship()
+def main() -> None:
+    poster = Path(__file__).resolve().parent / POSTER
+    if not poster.is_file():
+        raise SystemExit(f"poster missing next to entrypoint: {poster}")
+    _confirm_png(poster)
+    out_dir = _output_root()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    placed = out_dir / POSTER
+    shutil.copyfile(poster, placed)
     print(f"entry ready: {placed} ({placed.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":
-    run()
+    main()
